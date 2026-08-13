@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+<title>Raccoon Flap</title>
+<link rel="manifest" href="manifest.json" />
+<meta name="theme-color" content="#7f77dd" />
+<link rel="icon" href="icon-192.png" />
+<style>
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: #1a1a1a;
+    color: white;
+    font-family: -apple-system, sans-serif;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overscroll-behavior: none;
+  }
+  #app {
+    text-align: center;
+    padding: 1rem;
+    width: 100%;
+    max-width: 360px;
+  }
+  .scores {
+    display: flex;
+    justify-content: center;
+    gap: 24px;
+    margin-bottom: 0.75rem;
+  }
+  .scores p { margin: 0; }
+  .score-label { font-size: 12px; color: #aaa; }
+  .score-value { font-size: 24px; font-weight: 600; }
+  #game-wrap {
+    position: relative;
+    width: 100%;
+    background: #24242a;
+    border-radius: 12px;
+    overflow: hidden;
+    border: 1px solid #333;
+  }
+  canvas { display: block; width: 100%; touch-action: none; }
+  #overlay {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    gap: 10px;
+    background: rgba(0,0,0,0.4);
+  }
+  button {
+    font-size: 14px;
+    padding: 10px 20px;
+    border-radius: 8px;
+    border: 1px solid #555;
+    background: #2c2c33;
+    color: white;
+  }
+  #install-btn {
+    margin-top: 14px;
+    display: none;
+  }
+  .hint { font-size: 12px; color: #888; margin-top: 10px; }
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="scores">
+    <p><span class="score-label">Score</span><br /><span class="score-value" id="score">0</span></p>
+    <p><span class="score-label">Best</span><br /><span class="score-value" id="best">0</span></p>
+  </div>
+
+  <div id="game-wrap">
+    <canvas id="game" width="320" height="480"></canvas>
+    <div id="overlay">
+      <p style="font-size:16px;font-weight:600;margin:0;">Tap to flap</p>
+      <button id="start-btn">Start</button>
+    </div>
+  </div>
+  <p class="hint">Tap the game area to flap</p>
+  <button id="install-btn">Install app</button>
+</div>
+
+<script>
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+const W = canvas.width, H = canvas.height;
+
+let bird, pipes, score, best = Number(localStorage.getItem('raccoonFlapBest') || 0);
+let running = false, gameOver = false, countdown = 0;
+const gravity = 0.45;
+const flapStrength = -7.5;
+const pipeWidth = 50;
+const pipeSpeed = 2.2;
+const gapStart = 190;
+const gapMin = 100;
+const gapShrinkPerPoint = 5;
+
+document.getElementById('best').textContent = best;
+
+function currentGap() {
+  return Math.max(gapMin, gapStart - score * gapShrinkPerPoint);
+}
+
+function resetGame() {
+  bird = { x: 70, y: H / 2, vy: 0, r: 13 };
+  pipes = [];
+  score = 0;
+  gameOver = false;
+  spawnPipe();
+  document.getElementById('score').textContent = '0';
+}
+
+function spawnPipe() {
+  const gap = currentGap();
+  const topHeight = 60 + Math.random() * (H - gap - 180);
+  pipes.push({ x: W, top: topHeight, gap, passed: false });
+}
+
+function flap() {
+  if (gameOver || countdown > 0 || !running) return;
+  bird.vy = flapStrength;
+}
+
+function startCountdown() {
+  document.getElementById('overlay').style.display = 'none';
+  countdown = 3;
+  running = false;
+  tickCountdown();
+}
+
+function tickCountdown() {
+  if (countdown === 0) { running = true; return; }
+  setTimeout(() => { countdown--; tickCountdown(); }, 700);
+}
+
+function update() {
+  if (countdown > 0 || !running || gameOver) return;
+  bird.vy += gravity;
+  bird.y += bird.vy;
+  pipes.forEach(p => p.x -= pipeSpeed);
+  if (pipes.length && pipes[0].x < -pipeWidth) pipes.shift();
+  if (pipes.length === 0 || pipes[pipes.length - 1].x < W - 180) spawnPipe();
+  pipes.forEach(p => {
+    if (!p.passed && p.x + pipeWidth < bird.x) {
+      p.passed = true;
+      score++;
+      document.getElementById('score').textContent = score;
+    }
+    const hitX = bird.x + bird.r > p.x && bird.x - bird.r < p.x + pipeWidth;
+    const hitY = bird.y - bird.r < p.top || bird.y + bird.r > p.top + p.gap;
+    if (hitX && hitY) endGame();
+  });
+  if (bird.y + bird.r > H || bird.y - bird.r < 0) endGame();
+}
+
+function endGame() {
+  gameOver = true;
+  running = false;
+  if (score > best) {
+    best = score;
+    localStorage.setItem('raccoonFlapBest', String(best));
+    document.getElementById('best').textContent = best;
+  }
+  const overlay = document.getElementById('overlay');
+  overlay.innerHTML = '<p style="font-size:16px;font-weight:600;margin:0;">Game over — score ' + score + '</p><button id="start-btn">Play again</button>';
+  overlay.style.display = 'flex';
+  document.getElementById('start-btn').addEventListener('click', (e) => {
+    e.stopPropagation();
+    resetGame();
+    startCountdown();
+  });
+}
+
+function drawPipe(x, top, gap) {
+  const grd = ctx.createLinearGradient(x, 0, x + pipeWidth, 0);
+  grd.addColorStop(0, '#5a52b0');
+  grd.addColorStop(0.5, '#7f77dd');
+  grd.addColorStop(1, '#5a52b0');
+  ctx.fillStyle = grd;
+  ctx.fillRect(x, 0, pipeWidth, top);
+  ctx.fillRect(x, top + gap, pipeWidth, H - top - gap);
+  ctx.fillStyle = 'rgba(255,255,255,0.15)';
+  ctx.fillRect(x + 4, 0, 6, top);
+  ctx.fillRect(x + 4, top + gap, 6, H - top - gap);
+}
+
+function drawRaccoon(x, y, r) {
+  const tilt = Math.max(-0.4, Math.min(0.6, bird.vy / 12));
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(tilt);
+
+  ctx.fillStyle = 'rgba(0,0,0,0.15)';
+  ctx.beginPath();
+  ctx.ellipse(2, r * 0.4, r * 0.9, r * 0.4, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = '#8a8f98';
+  ctx.beginPath();
+  ctx.ellipse(-r * 0.9, -r * 1.3, r * 0.35, r * 0.5, -0.4, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.ellipse(r * 0.6, -r * 1.3, r * 0.35, r * 0.5, 0.4, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.strokeStyle = '#5f5e5a';
+  ctx.lineWidth = r * 0.6;
+  ctx.beginPath();
+  ctx.moveTo(-r * 1.3, r * 0.3);
+  for (let i = 0; i < 3; i++) {
+    ctx.lineTo(-r * 1.3 - r * 0.9, r * 0.3 - i * r * 0.5 * (i % 2 === 0 ? 1 : -1));
+  }
+  ctx.stroke();
+
+  ctx.fillStyle = '#b4b2a9';
+  ctx.beginPath();
+  ctx.ellipse(0, 0, r, r * 0.9, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = '#5f5e5a';
+  ctx.beginPath();
+  ctx.ellipse(-r * 0.35, -r * 0.15, r * 0.4, r * 0.28, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.ellipse(r * 0.35, -r * 0.15, r * 0.4, r * 0.28, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = '#2c2c2a';
+  ctx.beginPath();
+  ctx.arc(-r * 0.35, -r * 0.15, r * 0.12, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(r * 0.35, -r * 0.15, r * 0.12, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = '#2c2c2a';
+  ctx.beginPath();
+  ctx.arc(r * 0.15, r * 0.55, r * 0.1, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.restore();
+}
+
+function draw() {
+  ctx.clearRect(0, 0, W, H);
+  pipes.forEach(p => drawPipe(p.x, p.top, p.gap));
+  drawRaccoon(bird.x, bird.y, bird.r);
+  if (countdown > 0) {
+    ctx.fillStyle = 'rgba(0,0,0,0.35)';
+    ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = 'white';
+    ctx.font = 'bold 48px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(countdown, W / 2, H / 2 + 16);
+  }
+}
+
+function loop() {
+  update();
+  draw();
+  requestAnimationFrame(loop);
+}
+
+resetGame();
+draw();
+loop();
+
+canvas.addEventListener('pointerdown', flap);
+document.getElementById('start-btn').addEventListener('click', (e) => {
+  e.stopPropagation();
+  startCountdown();
+});
+
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('service-worker.js');
+  });
+}
+
+let deferredPrompt;
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  deferredPrompt = e;
+  document.getElementById('install-btn').style.display = 'inline-block';
+});
+document.getElementById('install-btn').addEventListener('click', async () => {
+  if (!deferredPrompt) return;
+  deferredPrompt.prompt();
+  await deferredPrompt.userChoice;
+  deferredPrompt = null;
+  document.getElementById('install-btn').style.display = 'none';
+});
+</script>
+</body>
+</html>
