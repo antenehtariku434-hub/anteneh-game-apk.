@@ -1,6 +1,6 @@
 {
   "appId": "com.example.raccoonflap",
   "appName": "Raccoon Flap",
-  "webDir": "www"
+  "webDir": "www",
   "bundledWebRuntime": false
 }
