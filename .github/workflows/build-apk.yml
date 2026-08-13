@@ -26,6 +26,11 @@ jobs:
       - name: Install project dependencies
         run: npm install
 
+      - name: Organize web files into www folder
+        run: |
+          mkdir -p www
+          mv index.html manifest.json service-worker.js icon-192.png icon-512.png www/
+
       - name: Add Android platform
         run: npx cap add android
 
